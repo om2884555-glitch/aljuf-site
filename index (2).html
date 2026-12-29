@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منصة بلدي — متابعة تصاريح الجوف</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'IBM Plex Sans Arabic', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              950: '#060c18',
+            },
+            emerald: {
+              450: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Arabic Fonts: Cairo & IBM Plex Sans Arabic -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* Base typography & smooth scrolling */
+    body {
+      font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Animated canvas background */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* Glassmorphism surfaces */
+    .glass-card {
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.25s ease,
+                  border-color 0.25s ease,
+                  background-color 0.25s ease;
+    }
+
+    .dark .glass-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+    }
+
+    html:not(.dark) .glass-card {
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.12);
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-3px);
+    }
+
+    .kpi-card.active-kpi {
+      ring: 2px;
+      border-color: #10b981 !important;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35), 0 18px 36px -14px rgba(16, 185, 129, 0.3);
+    }
+
+    /* Entrance animations */
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-fade-up {
+      animation: fadeSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    /* Drawer & Modal transitions */
+    .drawer-backdrop {
+      transition: opacity 0.25s ease;
+    }
+    .drawer-panel {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Table row highlight */
+    .permit-row {
+      transition: background-color 0.18s ease, transform 0.18s ease;
+    }
+    .dark .permit-row:hover {
+      background-color: rgba(16, 185, 129, 0.09);
+    }
+    html:not(.dark) .permit-row:hover {
+      background-color: rgba(16, 185, 129, 0.08);
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .dark ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+    }
+    .dark ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+    html:not(.dark) ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.55);
+      border-radius: 9999px;
+    }
+
+    /* Print styles */
+    @media print {
+      #bg-canvas, .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .glass-card {
+        background: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Animated Geometric/Grid Canvas Background -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Toast Notification Box (replaces alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-5 left-5 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <!-- Main Application Shell -->
+  <div class="relative z-10 max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6">
+
+    <!-- Top Header Bar -->
+    <header class="glass-card rounded-2xl p-4 sm:p-6 animate-fade-up">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-4">
+          <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/25 shrink-0">
+            <!-- Inline SVG Emblem -->
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight bg-gradient-to-l from-emerald-400 via-teal-300 to-sky-400 dark:from-emerald-300 dark:via-teal-200 dark:to-cyan-300 bg-clip-text text-transparent">
+                منصة بلدي — متابعة تصاريح الجوف
+              </h1>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                تقرير 09-12-2026
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+              لوحة تحكم تفاعلية لتحليل ومراجعة <strong class="text-slate-900 dark:text-slate-200">1,100</strong> رخصة حفر ومرافق للمقاولين في منطقة الجوف مع تصفية فورية وتصدير بيانات.
+            </p>
+          </div>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button id="btn-toggle-bg" type="button" class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300/70 dark:border-slate-700/80 bg-white/70 dark:bg-slate-900/70 hover:border-emerald-500/60 transition flex items-center gap-2" title="تبديل الخلفية المتحركة">
+            <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+            </svg>
+            <span id="bg-toggle-label">الخلفية: نشطة</span>
+          </button>
+
+          <button id="btn-theme" type="button" class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300/70 dark:border-slate-700/80 bg-white/70 dark:bg-slate-900/70 hover:border-emerald-500/60 transition flex items-center gap-2" title="تبديل الوضع الليلي / النهاري">
+            <svg id="theme-icon-sun" class="w-4 h-4 text-amber-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <svg id="theme-icon-moon" class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+            <span id="theme-label">الوضع النهاري</span>
+          </button>
+
+          <button id="btn-export-csv" type="button" class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>تصدير CSV</span>
+          </button>
+
+          <button id="btn-print" type="button" class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300/70 dark:border-slate-700/80 bg-white/70 dark:bg-slate-900/70 hover:border-emerald-500/60 transition flex items-center gap-2">
+            <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            <span>طباعة</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="mt-5 pt-4 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 no-print">
+        <div class="flex items-center gap-2 bg-slate-200/60 dark:bg-slate-900/90 p-1 rounded-xl">
+          <button id="tab-dashboard" type="button" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 text-white shadow transition">
+            لوحة التصاريح (1,100 رخصة)
+          </button>
+          <button id="tab-updates" type="button" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-500 transition flex items-center gap-2">
+            <span>ملخص التحديث (200 رخصة)</span>
+            <span class="px-1.5 py-0.5 text-[11px] rounded-md bg-amber-500/20 text-amber-500 dark:text-amber-300">التحديث</span>
+          </button>
+        </div>
+
+        <!-- Active Filter Indicator -->
+        <div id="active-filter-bar" class="hidden flex-wrap items-center gap-2">
+          <span class="text-xs text-slate-500 dark:text-slate-400">الفلتر النشط:</span>
+          <div id="active-filter-chips" class="flex flex-wrap items-center gap-1.5"></div>
+          <button id="btn-reset-filters-inline" type="button" class="text-xs font-bold text-rose-500 hover:text-rose-400 underline px-2 py-1">
+            إعادة ضبط الكل
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- TAB 1: MAIN DASHBOARD -->
+    <main id="view-dashboard" class="space-y-6">
+
+      <!-- Clickable KPI Cards Grid -->
+      <section aria-label="مؤشرات الأداء الرئيسية" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5 animate-fade-up">
+        <!-- 1. إجمالي الرخص -->
+        <button type="button" data-kpi="all" class="kpi-card glass-card active-kpi rounded-2xl p-4 text-right group relative overflow-hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي الرخص</span>
+            <span class="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white" data-target="1100">0</div>
+          <p class="text-[11px] text-sky-500 dark:text-sky-400 mt-1 font-semibold">اضغط لعرض الكل</p>
+        </button>
+
+        <!-- 2. الرخص المعتمدة -->
+        <button type="button" data-kpi="approved" class="kpi-card glass-card rounded-2xl p-4 text-right group relative overflow-hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">الرخص المعتمدة</span>
+            <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400" data-target="199">0</div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">معتمد (195) + معدل (4)</p>
+        </button>
+
+        <!-- 3. رخص منتهية -->
+        <button type="button" data-kpi="expired_all" class="kpi-card glass-card rounded-2xl p-4 text-right group relative overflow-hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">رخص منتهية</span>
+            <span class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400" data-target="128">0</div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">أيام التأخير &gt; 0</p>
+        </button>
+
+        <!-- 4. تجاوزت 10 أيام عمل -->
+        <button type="button" data-kpi="expired_over_10" class="kpi-card glass-card rounded-2xl p-4 text-right group relative overflow-hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">تجاوزت 10 أيام عمل</span>
+            <span class="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value text-2xl sm:text-3xl font-extrabold text-rose-600 dark:text-rose-400" data-target="58">0</div>
+          <p class="text-[11px] text-rose-500/90 dark:text-rose-400 mt-1 font-semibold">أولوية متابعة عالية</p>
+        </button>
+
+        <!-- 5. تم إخلاء موقع الحفر -->
+        <button type="button" data-kpi="vacated" class="kpi-card glass-card rounded-2xl p-4 text-right group relative overflow-hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">تم إخلاء موقع الحفر</span>
+            <span class="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value text-2xl sm:text-3xl font-extrabold text-indigo-600 dark:text-indigo-400" data-target="790">0</div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">71.8% من الإجمالي</p>
+        </button>
+
+        <!-- 6. تم إصدار شهادة إتمام الأعمال -->
+        <button type="button" data-kpi="completed" class="kpi-card glass-card rounded-2xl p-4 text-right group relative overflow-hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">إتمام الأعمال</span>
+            <span class="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-400 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value text-2xl sm:text-3xl font-extrabold text-teal-600 dark:text-teal-400" data-target="103">0</div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">شهادة إتمام صادرة</p>
+        </button>
+      </section>
+
+      <!-- Multi-Faceted Filter & Search Bar -->
+      <section class="glass-card rounded-2xl p-4 sm:p-5 space-y-4 animate-fade-up no-print">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="relative flex-1">
+            <svg class="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="search-input" type="search" placeholder="بحث فوري برقم الرخصة، رقم أمر العمل (المستفيد)، أو الحي..."
+              class="w-full pr-11 pl-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 text-sm transition" />
+          </div>
+
+          <button id="btn-reset-filters" type="button" class="px-4 py-2.5 rounded-xl text-sm font-bold border border-rose-500/40 text-rose-500 hover:bg-rose-500/10 transition shrink-0 flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            <span>إعادة ضبط الفلاتر</span>
+          </button>
+        </div>
+
+        <!-- Dropdown Filters -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">المقاول الرئيسي</label>
+            <select id="filter-contractor" class="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40">
+              <option value="">جميع المقاولين (3)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">البلدية</label>
+            <select id="filter-municipality" class="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40">
+              <option value="">جميع البلديات (10)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">حالة الرخصة</label>
+            <select id="filter-license-status" class="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40">
+              <option value="">الكل</option>
+              <option value="معتمد">معتمد (195)</option>
+              <option value="معتمد -معدل">معتمد -معدل (4)</option>
+              <option value="ملغي">ملغي (7)</option>
+              <option value="معدل">معدل (1)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">حالة الحفرية</label>
+            <select id="filter-excavation-status" class="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40">
+              <option value="">الكل</option>
+              <option value="تم إخلاء موقع الحفر">تم إخلاء موقع الحفر</option>
+              <option value="تم إصدار شهادة إتمام الأعمال">تم إصدار شهادة إتمام الأعمال</option>
+              <option value="جاري العمل">جاري العمل</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">تصنيف الانتهاء</label>
+            <select id="filter-expiry" class="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40">
+              <option value="">الكل</option>
+              <option value="over10">منتهية &gt; 10 أيام (58)</option>
+              <option value="1to10">منتهية 1-10 أيام (70)</option>
+              <option value="active">سارية (72)</option>
+              <option value="unspecified">غير محدد (900)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Quick Filter Chips -->
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <span class="text-xs font-bold text-slate-400">فلاتر سريعة:</span>
+          <button type="button" data-chip="contractor:شركة مسعود بالعيد حيدر وشركاه (الحيدر)" class="quick-chip px-3 py-1 rounded-full text-xs font-semibold bg-slate-200/70 dark:bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-400 transition">الحيدر (450)</button>
+          <button type="button" data-chip="contractor:شركة ضيف الله العتيبي للمقاولات" class="quick-chip px-3 py-1 rounded-full text-xs font-semibold bg-slate-200/70 dark:bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-400 transition">ضيف الله (404)</button>
+          <button type="button" data-chip="contractor:شركة تمكين الفارس للمقاولات" class="quick-chip px-3 py-1 rounded-full text-xs font-semibold bg-slate-200/70 dark:bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-400 transition">تمكين (246)</button>
+          <button type="button" data-chip="expiry:1to10" class="quick-chip px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-500 dark:text-amber-300 hover:bg-amber-500/25 transition">منتهية 1-10 أيام (70)</button>
+          <button type="button" data-chip="license:ملغي" class="quick-chip px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-500 dark:text-rose-300 hover:bg-rose-500/25 transition">ملغي (7)</button>
+        </div>
+      </section>
+
+      <!-- Interactive Charts Grid (2x2) -->
+      <section aria-label="الرسوم البيانية التفاعلية" class="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-fade-up">
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base font-extrabold">توزيع الرخص حسب المقاول الرئيسي</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">انقر على أي عمود لتصفية الجدول</p>
+            </div>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-500">تفاعلي</span>
+          </div>
+          <div class="h-64 sm:h-72 relative">
+            <canvas id="chart-contractors"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base font-extrabold">حالة الرخص وموقف التصاريح</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">انقر على أي شريحة للتصفية الفورية</p>
+            </div>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-400">تفاعلي</span>
+          </div>
+          <div class="h-64 sm:h-72 relative">
+            <canvas id="chart-status"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base font-extrabold">توزيع الرخص حسب البلدية</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">10 بلديات في منطقة الجوف — انقر للتصفية</p>
+            </div>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-400">تفاعلي</span>
+          </div>
+          <div class="h-72 sm:h-80 relative">
+            <canvas id="chart-municipalities"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base font-extrabold">تصنيف الانتهاء والتأخير</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">توزيع أيام التأخير والانتهاء</p>
+            </div>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400">تفاعلي</span>
+          </div>
+          <div class="h-72 sm:h-80 relative">
+            <canvas id="chart-expiry"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Data Table Section -->
+      <section class="glass-card rounded-2xl overflow-hidden animate-fade-up">
+        <div class="p-4 sm:p-5 border-b border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold">سجل التصاريح التفصيلي</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              عرض <span id="table-count-label" class="font-bold text-emerald-500">0</span> رخصة — اضغط على أي صف لفتح بطاقة الفحص الكاملة (16 حقلاً)
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs">
+            <label for="page-size" class="text-slate-500 dark:text-slate-400">عدد الصفوف:</label>
+            <select id="page-size" class="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 font-bold">
+              <option value="15">15</option>
+              <option value="25" selected>25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-right border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-100/80 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 border-b border-slate-200/70 dark:border-slate-800">
+                <th class="py-3 px-3 font-bold cursor-pointer select-none" data-sort="licenseNo">رقم الرخصة ↕</th>
+                <th class="py-3 px-3 font-bold cursor-pointer select-none" data-sort="workOrder">أمر العمل / المستفيد ↕</th>
+                <th class="py-3 px-3 font-bold cursor-pointer select-none" data-sort="contractor">المقاول الرئيسي ↕</th>
+                <th class="py-3 px-3 font-bold cursor-pointer select-none" data-sort="municipality">البلدية ↕</th>
+                <th class="py-3 px-3 font-bold cursor-pointer select-none" data-sort="district">الحي ↕</th>
+                <th class="py-3 px-3 font-bold cursor-pointer select-none" data-sort="licenseStatus">حالة الرخصة ↕</th>
+                <th class="py-3 px-3 font-bold cursor-pointer select-none" data-sort="excavationStatus">حالة الحفرية ↕</th>
+                <th class="py-3 px-3 font-bold cursor-pointer select-none" data-sort="expiryDays">تصنيف الانتهاء ↕</th>
+              </tr>
+            </thead>
+            <tbody id="permits-tbody" class="divide-y divide-slate-200/60 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+
+        <!-- Pagination Footer -->
+        <div class="p-4 border-t border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 no-print">
+          <div id="pagination-info" class="text-xs text-slate-500 dark:text-slate-400"></div>
+          <div class="flex items-center gap-1.5" id="pagination-buttons"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 2: UPDATES SUMMARY (200 PERMITS) -->
+    <section id="view-updates" class="hidden space-y-6 animate-fade-up">
+      <div class="glass-card rounded-2xl p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h2 class="text-xl font-extrabold text-emerald-500 dark:text-emerald-400">ملخص التحديث (200 رخصة)</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              جدول تحديث المقاولين من شيت «التحديث» — اضغط على أي مقاول للانتقال وتصفية لوحة التصاريح مباشرة.
+            </p>
+          </div>
+          <div class="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 dark:text-emerald-300 font-extrabold text-sm">
+            الإجمالي: 200 رخصة
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <button type="button" data-update-contractor="شركة تمكين الفارس للمقاولات" class="update-card glass-card rounded-2xl p-5 text-right hover:border-emerald-500 transition">
+            <div class="text-xs font-bold text-slate-400">شركة تمكين الفارس للمقاولات</div>
+            <div class="text-3xl font-extrabold text-emerald-400 mt-2">97</div>
+            <div class="text-xs text-slate-400 mt-1">48.5% من التحديث</div>
+          </button>
+
+          <button type="button" data-update-contractor="شركة مسعود بالعيد حيدر وشركاه (الحيدر)" class="update-card glass-card rounded-2xl p-5 text-right hover:border-emerald-500 transition">
+            <div class="text-xs font-bold text-slate-400">شركة مسعود بالعيد حيدر وشركاه (الحيدر)</div>
+            <div class="text-3xl font-extrabold text-sky-400 mt-2">49</div>
+            <div class="text-xs text-slate-400 mt-1">24.5% من التحديث</div>
+          </button>
+
+          <button type="button" data-update-contractor="شركة ضيف الله العتيبي للمقاولات" class="update-card glass-card rounded-2xl p-5 text-right hover:border-emerald-500 transition">
+            <div class="text-xs font-bold text-slate-400">شركة ضيف الله العتيبي للمقاولات</div>
+            <div class="text-3xl font-extrabold text-amber-400 mt-2">54</div>
+            <div class="text-xs text-slate-400 mt-1">27.0% من التحديث</div>
+          </button>
+
+          <div class="glass-card rounded-2xl p-5 text-right border-emerald-500/40">
+            <div class="text-xs font-bold text-slate-400">الإجمالي المحدث</div>
+            <div class="text-3xl font-extrabold text-white mt-2">200</div>
+            <div class="text-xs text-emerald-400 mt-1">100% مكتمل</div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200/70 dark:border-slate-800">
+          <table class="w-full text-right text-sm">
+            <thead class="bg-slate-100/80 dark:bg-slate-900/90">
+              <tr>
+                <th class="py-3 px-4 font-bold">المقاول الرئيسي</th>
+                <th class="py-3 px-4 font-bold">عدد الرخص المحدثة</th>
+                <th class="py-3 px-4 font-bold">النسبة</th>
+                <th class="py-3 px-4 font-bold">إجراء</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800">
+              <tr class="permit-row">
+                <td class="py-3.5 px-4 font-bold">شركة تمكين الفارس للمقاولات</td>
+                <td class="py-3.5 px-4 font-extrabold text-emerald-400">97</td>
+                <td class="py-3.5 px-4">48.5%</td>
+                <td class="py-3.5 px-4">
+                  <button type="button" data-update-contractor="شركة تمكين الفارس للمقاولات" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500">عرض الرخص</button>
+                </td>
+              </tr>
+              <tr class="permit-row">
+                <td class="py-3.5 px-4 font-bold">شركة مسعود بالعيد حيدر وشركاه (الحيدر)</td>
+                <td class="py-3.5 px-4 font-extrabold text-sky-400">49</td>
+                <td class="py-3.5 px-4">24.5%</td>
+                <td class="py-3.5 px-4">
+                  <button type="button" data-update-contractor="شركة مسعود بالعيد حيدر وشركاه (الحيدر)" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500">عرض الرخص</button>
+                </td>
+              </tr>
+              <tr class="permit-row">
+                <td class="py-3.5 px-4 font-bold">شركة ضيف الله العتيبي للمقاولات</td>
+                <td class="py-3.5 px-4 font-extrabold text-amber-400">54</td>
+                <td class="py-3.5 px-4">27.0%</td>
+                <td class="py-3.5 px-4">
+                  <button type="button" data-update-contractor="شركة ضيف الله العتيبي للمقاولات" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500">عرض الرخص</button>
+                </td>
+              </tr>
+              <tr class="bg-emerald-500/10 font-extrabold">
+                <td class="py-3.5 px-4">الإجمالي</td>
+                <td class="py-3.5 px-4 text-emerald-400">200</td>
+                <td class="py-3.5 px-4">100%</td>
+                <td class="py-3.5 px-4">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Slide-over Inspector Drawer (16 Fields) -->
+  <div id="drawer-backdrop" class="drawer-backdrop fixed inset-0 z-40 bg-slate-950/65 backdrop-blur-sm hidden opacity-0 no-print"></div>
+  <aside id="inspector-drawer" class="drawer-panel fixed top-0 left-0 h-full w-full max-w-xl z-50 bg-slate-900 text-slate-100 border-r border-slate-700/80 shadow-2xl transform -translate-x-full flex flex-col no-print" aria-label="تفاصيل الرخصة">
+    <div class="p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+      <div>
+        <span class="text-xs font-bold text-emerald-400">بطاقة فحص الرخصة (16 حقلاً)</span>
+        <h3 id="drawer-title" class="text-lg font-extrabold text-white mt-0.5">—</h3>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="drawer-copy-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          <span>نسخ الرقم</span>
+        </button>
+        <button id="drawer-close-btn" type="button" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" aria-label="إغلاق">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="drawer-fields" class="flex-1 overflow-y-auto p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm"></div>
+
+    <div class="p-4 border-t border-slate-800 flex items-center justify-between gap-2 bg-slate-950/60">
+      <button id="drawer-export-single" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+        تصدير هذه الرخصة (CSV)
+      </button>
+      <button id="drawer-close-secondary" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+        إغلاق
+      </button>
+    </div>
+  </aside>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. DATASET GENERATION (1,100 Permits matching exact Al-Jouf Excel stats)
+     * =========================================================================
+     */
+    const CONTRACTORS = [
+      { name: 'شركة مسعود بالعيد حيدر وشركاه (الحيدر)', count: 450 },
+      { name: 'شركة ضيف الله العتيبي للمقاولات', count: 404 },
+      { name: 'شركة تمكين الفارس للمقاولات', count: 246 },
+    ];
+
+    const MUNICIPALITIES = [
+      { name: 'بلدية القريات', count: 459 },
+      { name: 'بلدية وسط سكاكا', count: 204 },
+      { name: 'بلدية صوير', count: 114 },
+      { name: 'بلدية شمال سكاكا', count: 113 },
+      { name: 'بلدية جنوب سكاكا - قارا', count: 84 },
+      { name: 'بلدية دومة الجندل', count: 75 },
+      { name: 'بلدية طبرجل', count: 45 },
+      { name: 'بلدية زلوم', count: 4 },
+      { name: 'بلدية أبوعجرم', count: 1 },
+      { name: 'بلدية العيساويه', count: 1 },
+    ];
+
+    const DISTRICTS = [
+      'حي الفيصلية', 'حي الربوة', 'حي النسيم', 'حي المروج', 'حي الروضة',
+      'حي العليا', 'حي العزيزية', 'حي الصناعية', 'حي النزهة', 'حي الشفاء'
+    ];
+
+    const SERVICE_TYPES = ['كهرباء', 'اتصالات وألياف بصرية', 'مياه وصرف صحي', 'إنارة شوارع'];
+    const PERMIT_STANDS = ['مكتمل الإجراءات', 'بانتظار الإغلاق', 'تحت المراجعة الميدانية', 'مخلى ومطابق'];
+
+    function buildDataset() {
+      // Exact license status pool (195 + 4 + 790 + 103 + 7 + 1 = 1,100)
+      const statusPool = [];
+      for (let i = 0; i < 195; i++) statusPool.push({ licenseStatus: 'معتمد', excavationStatus: 'جاري العمل' });
+      for (let i = 0; i < 4; i++) statusPool.push({ licenseStatus: 'معتمد -معدل', excavationStatus: 'جاري العمل' });
+      for (let i = 0; i < 790; i++) statusPool.push({ licenseStatus: 'معتمد', excavationStatus: 'تم إخلاء موقع الحفر' });
+      for (let i = 0; i < 103; i++) statusPool.push({ licenseStatus: 'معتمد', excavationStatus: 'تم إصدار شهادة إتمام الأعمال' });
+      for (let i = 0; i < 7; i++) statusPool.push({ licenseStatus: 'ملغي', excavationStatus: 'تم إخلاء موقع الحفر' });
+      for (let i = 0; i < 1; i++) statusPool.push({ licenseStatus: 'معدل', excavationStatus: 'جاري العمل' });
+
+      // Exact expiry bucket pool (58 + 70 + 72 + 900 = 1,100)
+      const expiryPool = [];
+      for (let i = 0; i < 58; i++) expiryPool.push({ bucket: 'over10', days: 11 + (i % 35) });
+      for (let i = 0; i < 70; i++) expiryPool.push({ bucket: '1to10', days: 1 + (i % 10) });
+      for (let i = 0; i < 72; i++) expiryPool.push({ bucket: 'active', days: 0 });
+      for (let i = 0; i < 900; i++) expiryPool.push({ bucket: 'unspecified', days: null });
+
+      // Expand contractors & municipalities
+      const contractorPool = [];
+      CONTRACTORS.forEach(c => { for (let i = 0; i < c.count; i++) contractorPool.push(c.name); });
+
+      const municipalityPool = [];
+      MUNICIPALITIES.forEach(m => { for (let i = 0; i < m.count; i++) municipalityPool.push(m.name); });
+
+      // Deterministic shuffle so distributions mix naturally across records
+      const seededShuffle = (arr, seed = 42) => {
+        const copy = arr.slice();
+        let s = seed;
+        const rand = () => {
+          s = (s * 1664525 + 1013904223) % 4294967296;
+          return s / 4294967296;
+        };
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      };
+
+      const contractorsShuffled = seededShuffle(contractorPool, 101);
+      const municipalitiesShuffled = seededShuffle(municipalityPool, 202);
+      const statusShuffled = seededShuffle(statusPool, 303);
+      const expiryShuffled = seededShuffle(expiryPool, 404);
+
+      const records = [];
+      for (let i = 0; i < 1100; i++) {
+        const st = statusShuffled[i];
+        const ex = expiryShuffled[i];
+        const contractor = contractorsShuffled[i];
+        const municipality = municipalitiesShuffled[i];
+        const licenseNo = `BLD-JWF-2026-${String(10001 + i).padStart(5, '0')}`;
+        const workOrder = `WO-${88400 + i}`;
+        const district = DISTRICTS[i % DISTRICTS.length];
+        const startDay = String((i % 28) + 1).padStart(2, '0');
+        const startMonth = i % 3 === 0 ? '09' : (i % 2 === 0 ? '10' : '11');
+
+        records.push({
+          id: i + 1,
+          licenseNo,
+          workOrder,
+          contractor,
+          municipality,
+          district,
+          serviceType: SERVICE_TYPES[i % SERVICE_TYPES.length],
+          licenseStatus: st.licenseStatus,
+          excavationStatus: st.excavationStatus,
+          permitStand: PERMIT_STANDS[i % PERMIT_STANDS.length],
+          expiryBucket: ex.bucket,
+          expiryDays: ex.days,
+          issueDate: `2026-${startMonth}-${startDay}`,
+          endDate: ex.days === null ? 'غير محدد' : (ex.days === 0 ? '2026-12-25' : '2026-11-20'),
+          lengthMeters: 45 + ((i * 17) % 620),
+          widthMeters: Number((1.2 + ((i * 3) % 25) * 0.1).toFixed(1)),
+          inspector: `م. ${['سالم الشمري', 'خالد الرويلي', 'فهد العنزي', 'عبدالله السرحاني', 'ماجد الشراري'][i % 5]}`,
+          notes: ex.bucket === 'over10'
+            ? 'يتطلب متابعة عاجلة لتجديد الرخصة أو إغلاق الحفرية'
+            : (st.licenseStatus === 'ملغي' ? 'تم إلغاء الرخصة بناءً على طلب الجهة' : 'البيانات مطابقة لتقرير بلدي'),
+        });
+      }
+      return records;
+    }
+
+    const ALL_PERMITS = buildDataset();
+
+    /**
+     * =========================================================================
+     * 2. APPLICATION STATE & DOM REFERENCES
+     * =========================================================================
+     */
+    const state = {
+      kpi: 'all',
+      search: '',
+      contractor: '',
+      municipality: '',
+      licenseStatus: '',
+      excavationStatus: '',
+      expiry: '',
+      sortKey: 'id',
+      sortDir: 'asc',
+      page: 1,
+      pageSize: 25,
+      bgEnabled: true,
+      selectedPermit: null,
+    };
+
+    const els = {
+      search: document.getElementById('search-input'),
+      contractor: document.getElementById('filter-contractor'),
+      municipality: document.getElementById('filter-municipality'),
+      licenseStatus: document.getElementById('filter-license-status'),
+      excavationStatus: document.getElementById('filter-excavation-status'),
+      expiry: document.getElementById('filter-expiry'),
+      tbody: document.getElementById('permits-tbody'),
+      tableCountLabel: document.getElementById('table-count-label'),
+      paginationInfo: document.getElementById('pagination-info'),
+      paginationButtons: document.getElementById('pagination-buttons'),
+      pageSize: document.getElementById('page-size'),
+      activeFilterBar: document.getElementById('active-filter-bar'),
+      activeFilterChips: document.getElementById('active-filter-chips'),
+      drawerBackdrop: document.getElementById('drawer-backdrop'),
+      drawer: document.getElementById('inspector-drawer'),
+      drawerTitle: document.getElementById('drawer-title'),
+      drawerFields: document.getElementById('drawer-fields'),
+    };
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = type === 'success'
+        ? 'bg-emerald-600 text-white shadow-emerald-600/30'
+        : 'bg-slate-800 text-slate-100 border border-slate-700';
+      toast.className = `px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-lg ${colors} transition-all duration-300 pointer-events-auto`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    /**
+     * =========================================================================
+     * 3. FILTERING, SORTING & RENDERING
+     * =========================================================================
+     */
+    function populateDropdowns() {
+      CONTRACTORS.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.name;
+        opt.textContent = `${c.name} (${c.count})`;
+        els.contractor.appendChild(opt);
+      });
+
+      MUNICIPALITIES.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.name;
+        opt.textContent = `${m.name} (${m.count})`;
+        els.municipality.appendChild(opt);
+      });
+    }
+
+    function getFilteredPermits() {
+      const q = state.search.trim().toLowerCase();
+
+      return ALL_PERMITS.filter(p => {
+        if (state.kpi === 'approved' && !(p.licenseStatus === 'معتمد' || p.licenseStatus === 'معتمد -معدل')) return false;
+        if (state.kpi === 'expired_all' && !(p.expiryDays !== null && p.expiryDays > 0)) return false;
+        if (state.kpi === 'expired_over_10' && p.expiryBucket !== 'over10') return false;
+        if (state.kpi === 'vacated' && p.excavationStatus !== 'تم إخلاء موقع الحفر') return false;
+        if (state.kpi === 'completed' && p.excavationStatus !== 'تم إصدار شهادة إتمام الأعمال') return false;
+
+        if (state.contractor && p.contractor !== state.contractor) return false;
+        if (state.municipality && p.municipality !== state.municipality) return false;
+        if (state.licenseStatus && p.licenseStatus !== state.licenseStatus) return false;
+        if (state.excavationStatus && p.excavationStatus !== state.excavationStatus) return false;
+        if (state.expiry && p.expiryBucket !== state.expiry) return false;
+
+        if (q) {
+          const hay = `${p.licenseNo} ${p.workOrder} ${p.district} ${p.municipality} ${p.contractor}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => {
+        const valA = a[state.sortKey] ?? -1;
+        const valB = b[state.sortKey] ?? -1;
+        if (typeof valA === 'number' && typeof valB === 'number') {
+          return state.sortDir === 'asc' ? valA - valB : valB - valA;
+        }
+        return state.sortDir === 'asc'
+          ? String(valA).localeCompare(String(valB), 'ar')
+          : String(valB).localeCompare(String(valA), 'ar');
+      });
+    }
+
+    function renderExpiryPill(p) {
+      if (p.expiryBucket === 'over10') {
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/30">منتهية (${p.expiryDays} يوم)</span>`;
+      }
+      if (p.expiryBucket === '1to10') {
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-500 dark:text-amber-300 border border-amber-500/30">منتهية (${p.expiryDays} أيام)</span>`;
+      }
+      if (p.expiryBucket === 'active') {
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30">سارية</span>`;
+      }
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-500/15 text-slate-500 dark:text-slate-400">غير محدد</span>`;
+    }
+
+    function renderStatusBadge(status) {
+      if (status === 'معتمد') {
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-500 dark:text-emerald-300">معتمد</span>`;
+      }
+      if (status === 'معتمد -معدل') {
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-teal-500/15 text-teal-500 dark:text-teal-300">معتمد -معدل</span>`;
+      }
+      if (status === 'ملغي') {
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-rose-500/15 text-rose-500 dark:text-rose-300">ملغي</span>`;
+      }
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-sky-500/15 text-sky-500 dark:text-sky-300">${status}</span>`;
+    }
+
+    function renderActiveFilters() {
+      const chips = [];
+      const kpiLabels = {
+        approved: 'الرخص المعتمدة',
+        expired_all: 'رخص منتهية',
+        expired_over_10: 'تجاوزت 10 أيام عمل',
+        vacated: 'تم إخلاء موقع الحفر',
+        completed: 'تم إصدار شهادة إتمام الأعمال',
+      };
+      if (state.kpi !== 'all') chips.push(kpiLabels[state.kpi]);
+      if (state.contractor) chips.push(`المقاول: ${state.contractor}`);
+      if (state.municipality) chips.push(`البلدية: ${state.municipality}`);
+      if (state.licenseStatus) chips.push(`الحالة: ${state.licenseStatus}`);
+      if (state.excavationStatus) chips.push(`الحفرية: ${state.excavationStatus}`);
+      if (state.expiry) chips.push(`الانتهاء: ${state.expiry}`);
+      if (state.search) chips.push(`بحث: "${state.search}"`);
+
+      if (!chips.length) {
+        els.activeFilterBar.classList.add('hidden');
+        els.activeFilterBar.classList.remove('flex');
+        return;
+      }
+
+      els.activeFilterBar.classList.remove('hidden');
+      els.activeFilterBar.classList.add('flex');
+      els.activeFilterChips.innerHTML = chips.map(c =>
+        `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30">${c}</span>`
+      ).join('');
+    }
+
+    function renderTableAndPagination(filtered) {
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+      if (state.page > totalPages) state.page = totalPages;
+
+      const start = (state.page - 1) * state.pageSize;
+      const slice = filtered.slice(start, start + state.pageSize);
+
+      els.tableCountLabel.textContent = total.toLocaleString('en-US');
+
+      if (!slice.length) {
+        els.tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-12 text-center text-slate-500 dark:text-slate-400 font-semibold">
+              لا توجد رخص مطابقة لمعايير التصفية الحالية.
+            </td>
+          </tr>`;
+      } else {
+        els.tbody.innerHTML = slice.map(p => `
+          <tr class="permit-row cursor-pointer" data-id="${p.id}">
+            <td class="py-3 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">${p.licenseNo}</td>
+            <td class="py-3 px-3 font-semibold whitespace-nowrap">${p.workOrder}</td>
+            <td class="py-3 px-3 max-w-[210px] truncate" title="${p.contractor}">${p.contractor}</td>
+            <td class="py-3 px-3 whitespace-nowrap">${p.municipality}</td>
+            <td class="py-3 px-3 whitespace-nowrap">${p.district}</td>
+            <td class="py-3 px-3 whitespace-nowrap">${renderStatusBadge(p.licenseStatus)}</td>
+            <td class="py-3 px-3 whitespace-nowrap text-xs">${p.excavationStatus}</td>
+            <td class="py-3 px-3 whitespace-nowrap">${renderExpiryPill(p)}</td>
+          </tr>
+        `).join('');
+      }
+
+      els.paginationInfo.textContent = total
+        ? `عرض ${start + 1} – ${Math.min(total, start + state.pageSize)} من أصل ${total.toLocaleString('en-US')} رخصة (صفحة ${state.page} من ${totalPages})`
+        : 'لا توجد نتائج';
+
+      const btns = [];
+      const addBtn = (label, page, active = false, disabled = false) => {
+        btns.push(`<button type="button" data-page="${page}" ${disabled ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+          active
+            ? 'bg-emerald-600 text-white'
+            : 'bg-white/80 dark:bg-slate-900/80 border border-slate-300/70 dark:border-slate-700/70 hover:border-emerald-500 disabled:opacity-40'
+        }">${label}</button>`);
+      };
+
+      addBtn('السابق', state.page - 1, false, state.page === 1);
+      const windowStart = Math.max(1, state.page - 2);
+      const windowEnd = Math.min(totalPages, state.page + 2);
+      for (let p = windowStart; p <= windowEnd; p++) addBtn(p, p, p === state.page);
+      addBtn('التالي', state.page + 1, false, state.page === totalPages);
+      els.paginationButtons.innerHTML = btns.join('');
+    }
+
+    /**
+     * =========================================================================
+     * 4. INTERACTIVE CHARTS (Chart.js)
+     * =========================================================================
+     */
+    const charts = {};
+
+    function initCharts() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)';
+      const tickColor = isDark ? '#cbd5e1' : '#334155';
+
+      Object.values(charts).forEach(ch => ch && ch.destroy());
+
+      // 1. Contractors Bar Chart
+      charts.contractors = new Chart(document.getElementById('chart-contractors'), {
+        type: 'bar',
+        data: {
+          labels: ['الحيدر', 'ضيف الله العتيبي', 'تمكين الفارس'],
+          datasets: [{
+            label: 'عدد الرخص',
+            data: [450, 404, 246],
+            backgroundColor: ['#10b981', '#0ea5e9', '#6366f1'],
+            borderRadius: 10,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const idx = elements[0].index;
+            state.contractor = CONTRACTORS[idx].name;
+            els.contractor.value = state.contractor;
+            state.page = 1;
+            refreshAll(false);
+            showToast(`تمت التصفية حسب: ${CONTRACTORS[idx].name}`);
+          },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: tickColor, font: { family: 'Cairo' } }, grid: { display: false } },
+            y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      // 2. Status Doughnut Chart
+      charts.status = new Chart(document.getElementById('chart-status'), {
+        type: 'doughnut',
+        data: {
+          labels: ['إخلاء موقع الحفر', 'معتمد', 'إتمام الأعمال', 'ملغي', 'معتمد -معدل', 'معدل'],
+          datasets: [{
+            data: [790, 195, 103, 7, 4, 1],
+            backgroundColor: ['#6366f1', '#10b981', '#14b8a6', '#f43f5e', '#38bdf8', '#f59e0b'],
+            borderWidth: 0,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const idx = elements[0].index;
+            resetFilters(false);
+            if (idx === 0) state.excavationStatus = 'تم إخلاء موقع الحفر';
+            else if (idx === 1) state.licenseStatus = 'معتمد';
+            else if (idx === 2) state.excavationStatus = 'تم إصدار شهادة إتمام الأعمال';
+            else if (idx === 3) state.licenseStatus = 'ملغي';
+            else if (idx === 4) state.licenseStatus = 'معتمد -معدل';
+            else if (idx === 5) state.licenseStatus = 'معدل';
+            syncSelectsFromState();
+            refreshAll(false);
+            showToast('تم تحديث الفلتر من الرسم البياني');
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { color: tickColor, font: { family: 'Cairo', size: 11 }, boxWidth: 12 } }
+          }
+        }
+      });
+
+      // 3. Municipalities Horizontal Bar Chart
+      charts.municipalities = new Chart(document.getElementById('chart-municipalities'), {
+        type: 'bar',
+        data: {
+          labels: MUNICIPALITIES.map(m => m.name.replace('بلدية ', '')),
+          datasets: [{
+            label: 'عدد الرخص',
+            data: MUNICIPALITIES.map(m => m.count),
+            backgroundColor: '#38bdf8',
+            borderRadius: 8,
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const m = MUNICIPALITIES[elements[0].index];
+            state.municipality = m.name;
+            els.municipality.value = m.name;
+            state.page = 1;
+            refreshAll(false);
+            showToast(`تمت التصفية حسب: ${m.name}`);
+          },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+            y: { ticks: { color: tickColor, font: { family: 'Cairo', size: 11 } }, grid: { display: false } }
+          }
+        }
+      });
+
+      // 4. Expiry Buckets Bar Chart
+      charts.expiry = new Chart(document.getElementById('chart-expiry'), {
+        type: 'bar',
+        data: {
+          labels: ['منتهية > 10 أيام', 'منتهية 1-10 أيام', 'سارية', 'غير محدد'],
+          datasets: [{
+            label: 'عدد الرخص',
+            data: [58, 70, 72, 900],
+            backgroundColor: ['#f43f5e', '#f59e0b', '#10b981', '#64748b'],
+            borderRadius: 10,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const keys = ['over10', '1to10', 'active', 'unspecified'];
+            state.expiry = keys[elements[0].index];
+            els.expiry.value = state.expiry;
+            state.page = 1;
+            refreshAll(false);
+            showToast('تمت التصفية حسب تصنيف الانتهاء');
+          },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: tickColor, font: { family: 'Cairo' } }, grid: { display: false } },
+            y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+          }
+        }
+      });
+    }
+
+    function updateChartsFromFiltered(filtered) {
+      if (!charts.contractors) return;
+      charts.contractors.data.datasets[0].data = CONTRACTORS.map(c => filtered.filter(p => p.contractor === c.name).length);
+      charts.contractors.update();
+
+      charts.status.data.datasets[0].data = [
+        filtered.filter(p => p.excavationStatus === 'تم إخلاء موقع الحفر').length,
+        filtered.filter(p => p.licenseStatus === 'معتمد' && p.excavationStatus === 'جاري العمل').length,
+        filtered.filter(p => p.excavationStatus === 'تم إصدار شهادة إتمام الأعمال').length,
+        filtered.filter(p => p.licenseStatus === 'ملغي').length,
+        filtered.filter(p => p.licenseStatus === 'معتمد -معدل').length,
+        filtered.filter(p => p.licenseStatus === 'معدل').length,
+      ];
+      charts.status.update();
+
+      charts.municipalities.data.datasets[0].data = MUNICIPALITIES.map(m => filtered.filter(p => p.municipality === m.name).length);
+      charts.municipalities.update();
+
+      charts.expiry.data.datasets[0].data = [
+        filtered.filter(p => p.expiryBucket === 'over10').length,
+        filtered.filter(p => p.expiryBucket === '1to10').length,
+        filtered.filter(p => p.expiryBucket === 'active').length,
+        filtered.filter(p => p.expiryBucket === 'unspecified').length,
+      ];
+      charts.expiry.update();
+    }
+
+    function refreshAll(updateCharts = true) {
+      renderActiveFilters();
+      const filtered = getFilteredPermits();
+      renderTableAndPagination(filtered);
+      if (updateCharts) updateChartsFromFiltered(filtered);
+    }
+
+    function syncSelectsFromState() {
+      els.contractor.value = state.contractor;
+      els.municipality.value = state.municipality;
+      els.licenseStatus.value = state.licenseStatus;
+      els.excavationStatus.value = state.excavationStatus;
+      els.expiry.value = state.expiry;
+      els.search.value = state.search;
+    }
+
+    function resetFilters(shouldRefresh = true) {
+      state.kpi = 'all';
+      state.search = '';
+      state.contractor = '';
+      state.municipality = '';
+      state.licenseStatus = '';
+      state.excavationStatus = '';
+      state.expiry = '';
+      state.page = 1;
+      syncSelectsFromState();
+      document.querySelectorAll('.kpi-card').forEach(card => {
+        card.classList.toggle('active-kpi', card.dataset.kpi === 'all');
+      });
+      if (shouldRefresh) {
+        refreshAll(true);
+        showToast('تمت إعادة ضبط جميع الفلاتر');
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 5. INSPECTOR DRAWER (16 FIELDS) & CSV EXPORT
+     * =========================================================================
+     */
+    function openDrawer(permit) {
+      state.selectedPermit = permit;
+      els.drawerTitle.textContent = permit.licenseNo;
+
+      const fields = [
+        ['1. رقم الرخصة', permit.licenseNo],
+        ['2. رقم أمر العمل', permit.workOrder],
+        ['3. المقاول الرئيسي', permit.contractor],
+        ['4. البلدية', permit.municipality],
+        ['5. الحي', permit.district],
+        ['6. نوع الخدمة', permit.serviceType],
+        ['7. حالة الرخصة', permit.licenseStatus],
+        ['8. حالة الحفرية', permit.excavationStatus],
+        ['9. موقف التصاريح', permit.permitStand],
+        ['10. تصنيف الانتهاء', permit.expiryBucket],
+        ['11. أيام التأخير', permit.expiryDays === null ? 'غير محدد' : `${permit.expiryDays} يوم`],
+        ['12. تاريخ الإصدار', permit.issueDate],
+        ['13. تاريخ الانتهاء', permit.endDate],
+        ['14. الطول (م)', `${permit.lengthMeters} م`],
+        ['15. العرض (م)', `${permit.widthMeters} م`],
+        ['16. المراقب / الملاحظات', `${permit.inspector} — ${permit.notes}`],
+      ];
+
+      els.drawerFields.innerHTML = fields.map(([k, v]) => `
+        <div class="p-3 rounded-xl bg-slate-800/75 border border-slate-700/70">
+          <div class="text-[11px] font-bold text-slate-400">${k}</div>
+          <div class="text-sm font-bold text-white mt-1 break-words">${v}</div>
+        </div>
+      `).join('');
+
+      els.drawerBackdrop.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        els.drawerBackdrop.classList.remove('opacity-0');
+        els.drawer.classList.remove('-translate-x-full');
+      });
+    }
+
+    function closeDrawer() {
+      els.drawerBackdrop.classList.add('opacity-0');
+      els.drawer.classList.add('-translate-x-full');
+      setTimeout(() => els.drawerBackdrop.classList.add('hidden'), 280);
+    }
+
+    function exportToCSV(rows, filename) {
+      const headers = [
+        'رقم الرخصة', 'رقم أمر العمل', 'المقاول الرئيسي', 'البلدية', 'الحي',
+        'نوع الخدمة', 'حالة الرخصة', 'حالة الحفرية', 'موقف التصاريح',
+        'تصنيف الانتهاء', 'أيام التأخير', 'تاريخ الإصدار', 'تاريخ الانتهاء',
+        'الطول (م)', 'العرض (م)', 'المراقب والملاحظات'
+      ];
+      const escape = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        headers.map(escape).join(','),
+        ...rows.map(p => [
+          p.licenseNo, p.workOrder, p.contractor, p.municipality, p.district,
+          p.serviceType, p.licenseStatus, p.excavationStatus, p.permitStand,
+          p.expiryBucket, p.expiryDays ?? 'غير محدد', p.issueDate, p.endDate,
+          p.lengthMeters, p.widthMeters, `${p.inspector} - ${p.notes}`
+        ].map(escape).join(','))
+      ];
+      const bom = '\uFEFF';
+      const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`تم تصدير ${rows.length} رخصة إلى CSV`);
+    }
+
+    /**
+     * =========================================================================
+     * 6. ANIMATED CANVAS BACKGROUND & KPI COUNTERS
+     * =========================================================================
+     */
+    function initCanvasBackground() {
+      const canvas = document.getElementById('bg-canvas');
+      const ctx = canvas.getContext('2d');
+      let width = 0, height = 0;
+      const pointer = { x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5 };
+
+      const orbs = [
+        { x: 0.18, y: 0.22, r: 260, color: '16, 185, 129', vx: 0.00018, vy: 0.00014 },
+        { x: 0.82, y: 0.30, r: 300, color: '14, 165, 233', vx: -0.00015, vy: 0.00012 },
+        { x: 0.55, y: 0.82, r: 280, color: '99, 102, 241', vx: 0.00012, vy: -0.00016 },
+      ];
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = canvas.width = Math.floor(window.innerWidth * dpr);
+        height = canvas.height = Math.floor(window.innerHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      resize();
+      window.addEventListener('resize', resize);
+      window.addEventListener('pointermove', e => {
+        pointer.targetX = e.clientX / Math.max(1, window.innerWidth);
+        pointer.targetY = e.clientY / Math.max(1, window.innerHeight);
+      });
+
+      function frame() {
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+        if (state.bgEnabled) {
+          pointer.x += (pointer.targetX - pointer.x) * 0.04;
+          pointer.y += (pointer.targetY - pointer.y) * 0.04;
+
+          const isDark = document.documentElement.classList.contains('dark');
+          const alphaScale = isDark ? 0.22 : 0.12;
+
+          orbs.forEach(o => {
+            o.x += o.vx;
+            o.y += o.vy;
+            if (o.x < 0.05 || o.x > 0.95) o.vx *= -1;
+            if (o.y < 0.05 || o.y > 0.95) o.vy *= -1;
+
+            const px = (o.x + (pointer.x - 0.5) * 0.08) * window.innerWidth;
+            const py = (o.y + (pointer.y - 0.5) * 0.08) * window.innerHeight;
+            const grad = ctx.createRadialGradient(px, py, 10, px, py, o.r);
+            grad.addColorStop(0, `rgba(${o.color}, ${alphaScale})`);
+            grad.addColorStop(1, `rgba(${o.color}, 0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(px, py, o.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          // Subtle moving geometric grid
+          const spacing = 56;
+          const offsetX = ((pointer.x - 0.5) * -18) % spacing;
+          const offsetY = ((pointer.y - 0.5) * -18) % spacing;
+          ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.055)' : 'rgba(15, 23, 42, 0.045)';
+          ctx.lineWidth = 1;
+
+          for (let x = offsetX; x < window.innerWidth; x += spacing) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, window.innerHeight);
+            ctx.stroke();
+          }
+          for (let y = offsetY; y < window.innerHeight; y += spacing) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(window.innerWidth, y);
+            ctx.stroke();
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function animateKpis() {
+      document.querySelectorAll('.kpi-value').forEach(el => {
+        const target = Number(el.dataset.target || 0);
+        const duration = 900;
+        const start = performance.now();
+        function step(now) {
+          const t = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - t, 3);
+          el.textContent = Math.round(target * eased).toLocaleString('en-US');
+          if (t < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 7. EVENT LISTENERS & INITIALIZATION
+     * =========================================================================
+     */
+    function bindEvents() {
+      // KPI click-to-filter
+      document.querySelectorAll('.kpi-card').forEach(card => {
+        card.addEventListener('click', () => {
+          state.kpi = card.dataset.kpi;
+          state.page = 1;
+          document.querySelectorAll('.kpi-card').forEach(c => c.classList.toggle('active-kpi', c === card));
+          refreshAll(true);
+        });
+      });
+
+      // Filters
+      els.search.addEventListener('input', e => { state.search = e.target.value; state.page = 1; refreshAll(false); });
+      els.contractor.addEventListener('change', e => { state.contractor = e.target.value; state.page = 1; refreshAll(true); });
+      els.municipality.addEventListener('change', e => { state.municipality = e.target.value; state.page = 1; refreshAll(true); });
+      els.licenseStatus.addEventListener('change', e => { state.licenseStatus = e.target.value; state.page = 1; refreshAll(true); });
+      els.excavationStatus.addEventListener('change', e => { state.excavationStatus = e.target.value; state.page = 1; refreshAll(true); });
+      els.expiry.addEventListener('change', e => { state.expiry = e.target.value; state.page = 1; refreshAll(true); });
+      els.pageSize.addEventListener('change', e => { state.pageSize = Number(e.target.value); state.page = 1; refreshAll(false); });
+
+      document.getElementById('btn-reset-filters').addEventListener('click', () => resetFilters(true));
+      document.getElementById('btn-reset-filters-inline').addEventListener('click', () => resetFilters(true));
+
+      // Quick chips
+      document.querySelectorAll('.quick-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          const [type, val] = chip.dataset.chip.split(':');
+          resetFilters(false);
+          if (type === 'contractor') state.contractor = val;
+          if (type === 'expiry') state.expiry = val;
+          if (type === 'license') state.licenseStatus = val;
+          syncSelectsFromState();
+          refreshAll(true);
+          showToast(`تم تطبيق الفلتر: ${val}`);
+        });
+      });
+
+      // Table sorting
+      document.querySelectorAll('th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+          const key = th.dataset.sort;
+          if (state.sortKey === key) {
+            state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sortKey = key;
+            state.sortDir = 'asc';
+          }
+          refreshAll(false);
+        });
+      });
+
+      // Pagination clicks
+      els.paginationButtons.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-page]');
+        if (!btn || btn.disabled) return;
+        state.page = Number(btn.dataset.page);
+        refreshAll(false);
+      });
+
+      // Row click -> open drawer
+      els.tbody.addEventListener('click', e => {
+        const row = e.target.closest('tr[data-id]');
+        if (!row) return;
+        const permit = ALL_PERMITS.find(p => p.id === Number(row.dataset.id));
+        if (permit) openDrawer(permit);
+      });
+
+      // Drawer controls
+      document.getElementById('drawer-close-btn').addEventListener('click', closeDrawer);
+      document.getElementById('drawer-close-secondary').addEventListener('click', closeDrawer);
+      els.drawerBackdrop.addEventListener('click', closeDrawer);
+
+      document.getElementById('drawer-copy-btn').addEventListener('click', () => {
+        if (!state.selectedPermit) return;
+        const temp = document.createElement('textarea');
+        temp.value = state.selectedPermit.licenseNo;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        showToast(`تم نسخ رقم الرخصة: ${state.selectedPermit.licenseNo}`);
+      });
+
+      document.getElementById('drawer-export-single').addEventListener('click', () => {
+        if (!state.selectedPermit) return;
+        exportToCSV([state.selectedPermit], `permit-${state.selectedPermit.licenseNo}.csv`);
+      });
+
+      // Export filtered CSV & Print
+      document.getElementById('btn-export-csv').addEventListener('click', () => {
+        exportToCSV(getFilteredPermits(), 'balady-aljouf-permits-filtered.csv');
+      });
+      document.getElementById('btn-print').addEventListener('click', () => window.print());
+
+      // Theme toggle
+      document.getElementById('btn-theme').addEventListener('click', () => {
+        const html = document.documentElement;
+        const nowDark = html.classList.toggle('dark');
+        document.getElementById('theme-label').textContent = nowDark ? 'الوضع النهاري' : 'الوضع الليلي';
+        document.getElementById('theme-icon-sun').classList.toggle('hidden', !nowDark);
+        document.getElementById('theme-icon-moon').classList.toggle('hidden', nowDark);
+        initCharts();
+        updateChartsFromFiltered(getFilteredPermits());
+      });
+
+      // Background toggle
+      document.getElementById('btn-toggle-bg').addEventListener('click', () => {
+        state.bgEnabled = !state.bgEnabled;
+        document.getElementById('bg-toggle-label').textContent = state.bgEnabled ? 'الخلفية: نشطة' : 'الخلفية: متوقفة';
+      });
+
+      // Tabs
+      const tabDash = document.getElementById('tab-dashboard');
+      const tabUpd = document.getElementById('tab-updates');
+      const viewDash = document.getElementById('view-dashboard');
+      const viewUpd = document.getElementById('view-updates');
+
+      tabDash.addEventListener('click', () => {
+        viewDash.classList.remove('hidden');
+        viewUpd.classList.add('hidden');
+        tabDash.className = 'tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 text-white shadow transition';
+        tabUpd.className = 'tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-500 transition flex items-center gap-2';
+      });
+
+      tabUpd.addEventListener('click', () => {
+        viewUpd.classList.remove('hidden');
+        viewDash.classList.add('hidden');
+        tabUpd.className = 'tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 text-white shadow transition flex items-center gap-2';
+        tabDash.className = 'tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-500 transition';
+      });
+
+      document.querySelectorAll('[data-update-contractor]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          resetFilters(false);
+          state.contractor = btn.dataset.updateContractor;
+          syncSelectsFromState();
+          tabDash.click();
+          refreshAll(true);
+          showToast(`عرض رخص: ${state.contractor}`);
+        });
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      populateDropdowns();
+      bindEvents();
+      initCanvasBackground();
+      animateKpis();
+      initCharts();
+      refreshAll(true);
+    });
+  </script>
+</body>
+</html>
